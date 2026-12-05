@@ -1,0 +1,130 @@
+#include "api.h"
+
+
+const char build_date[] = __DATE__;
+const char build_time[] = __TIME__;
+const char os_version[] = NAL_VERSION;
+
+/* Объявляем внешние ассемблерные метки из print.o */
+extern void print_print(void);
+extern void print_clear(void);
+extern unsigned int keyboard_getch(void);
+
+FATFS root_fat;
+
+void print(const char* str) {
+    /* Кладем указатель str в регистр SI и вызываем print_print.
+       Сам print_print сохраняет и восстанавливает SI, AX, BX внутри себя. */
+    asm volatile (
+        "call print_print"
+        :
+        : "S"(str)
+        : "memory"
+    );
+}
+
+void clear_screen(void) {
+    asm volatile ("call print_clear");
+}
+
+
+void input(char* buffer, unsigned int max_len) {
+    /* "D" загружает buffer в регистр DI
+       "c" загружает max_len в регистр CX
+       Сам readline_readline сохраняет и восстанавливает DI, CX, AX, BX */
+    asm volatile (
+        "call readline_readline"
+        :
+        : "D"(buffer), "c"(max_len)
+        : "memory"
+    );
+}
+
+void shutdown(void) {
+    asm volatile (
+        "call apm_shutdown"
+    );
+}
+
+void reboot(void) {
+    asm volatile (
+        "call apm_reboot"
+    );
+}
+
+/* Вспомогательная функция вывода целого числа на экран (аналог itoa + print) */
+void print_uint(unsigned int num) {
+    char buf[6];        /* Максимум 5 цифр для uint16 (до 65535) + '\0' */
+    int i = 4;
+    buf[5] = '\0';
+    
+    if (num == 0) {
+        print("0");
+        return;
+    }
+    
+    while (num > 0 && i >= 0) {
+        buf[i] = (num % 10) + '0';
+        num /= 10;
+        i--;
+    }
+    
+    print(&buf[i + 1]);
+}
+
+/* Возвращает объем базовой памяти (до 1 МБ) в килобайтах через BIOS int 0x12 */
+unsigned int get_free_memory_kb(void) {
+    unsigned int kb;
+    asm volatile (
+        "int $0x12"
+        : "=a"(kb)      /* Результат из регистра AX сохраняется в переменную kb */
+        :
+        : "memory"
+    );
+    return kb;
+}
+
+unsigned int getch(void) {
+    unsigned int ch;
+    asm volatile (
+        "call keyboard_getch"
+        : "=a" (ch)
+        :
+        : "memory"
+    );
+    return ch;
+}
+
+
+unsigned int getTick() {
+    unsigned int tick;
+    asm volatile (
+        "call time_get_tick"
+        : "=a" (tick)
+        :
+        : "memory"
+    );
+    return tick;
+}
+
+void sleep(float seconds) {
+    /* В 16-битном режиме int переполняется уже на 0.033 с, поэтому
+       считаем в unsigned long (32 бита). BIOS ждет время в CX:DX. */
+    unsigned long microseconds = (unsigned long)(seconds * 1000000.0f);
+    asm volatile (
+        "call time_sleep"
+        :
+        : "c" ((unsigned int)(microseconds >> 16)),       // старшее слово -> CX
+          "d" ((unsigned int)(microseconds & 0xFFFF))     // младшее слово -> DX
+        : "ax", "memory"
+    );
+}
+
+
+
+
+int mount_drive(const char* drive) {
+    return (int)f_mount(&root_fat, drive, 1);
+}
+
+
