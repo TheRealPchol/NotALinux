@@ -5,5 +5,6 @@
 
 int list_directory(const char* path, char (*list)[MAX_LINE_LEN]);
 int mkdir(char *dir);
+int chdir(char *dir);
 
 #endif
