@@ -1,6 +1,6 @@
 #ifndef EXECUTOR_H
 #define EXECUTOR_H
 
-void execute_line(char* line);
+int execute_line(char* line);
 
 #endif

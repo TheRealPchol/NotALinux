@@ -4,6 +4,15 @@
 [BITS 16]
 [ORG 0x7C00]
 
+; Размеры областей ядра в секторах. Задаются из build.sh (config.sh),
+; значения по умолчанию нужны только при отдельной сборке загрузчика.
+%ifndef CODE_SECTORS
+%define CODE_SECTORS 128
+%endif
+%ifndef DATA_SECTORS
+%define DATA_SECTORS 32
+%endif
+
 start:
     ; 1. Принудительно сбрасываем регистр CS в 0x0000 дальним прыжком
     jmp short init_segments
@@ -44,32 +53,33 @@ init_segments:
     ; 3. Сохраняем номер диска (теперь DS гарантированно равен 0x0000)
     mov [work_drive], dl
 
+    ; 4. Определяем, доступны ли расширения INT 13h (LBA), иначе берём CHS.
+    call detect_disk_mode
+
 run:
-    ; 4. Очищаем экран и выводим приветствие (сюда же вернемся после exit)
+    ; 5. Очищаем экран и выводим приветствие (сюда же вернемся после exit)
     call print_clear
     mov si, msg_hello
     call print_print
 
-    ; 5. Читаем регион КОДА ядра (.text) в 0x1000:0x0000 (физ. адрес 0x10000).
-    ;    Резервируем под код весь 64-КБ сегмент: LBA 1..128.  Читаем по
-    ;    одному сектору, чтобы не зависеть от лимитов BIOS на мультисекторные
-    ;    чтения и от пересечения дорожек.
+    ; 6. Читаем регион КОДА ядра (.text) в 0x1000:0x0000 (физ. адрес 0x10000).
+    ;    CODE_SECTORS покрывает весь 64-КБ сегмент под код.
     mov ax, 0x1000
     mov es, ax
     mov word [cur_lba], 1
-    mov word [sectors_left], 128
+    mov word [sectors_left], CODE_SECTORS
     call load_sectors
 
-    ; 6. Читаем регион ДАННЫХ ядра (.rodata, .data) в 0x2000:0x0000.
-    ;    Линкер размещает данные со смещением 64 КБ (LBA 129).  .bss
-    ;    обнуляется уже в kernel_entry.
+    ; 7. Читаем регион ДАННЫХ ядра (.rodata, .data) в 0x2000:0x0000.
+    ;    Линкер размещает данные сразу за кодом (LBA = 1 + CODE_SECTORS).
+    ;    .bss обнуляется уже в kernel_entry.
     mov ax, 0x2000
     mov es, ax
-    mov word [cur_lba], 129
-    mov word [sectors_left], 32
+    mov word [cur_lba], 1 + CODE_SECTORS
+    mov word [sectors_left], DATA_SECTORS
     call load_sectors
 
-    ; 7. Переключаем сегменты данных и стека на сегмент ядра (0x2000)
+    ; 8. Переключаем сегменты данных и стека на сегмент ядра (0x2000)
     call print_clear
     cli
     mov ax, 0x2000
@@ -79,7 +89,7 @@ run:
     mov sp, 0xFFFE          ; Полные 64 КБ стека в верхней части сегмента 0x2000
     sti
 
-    ; 8. Передаём номер загрузочного диска в DL и делаем дальний вызов ядра
+    ; 9. Передаём номер загрузочного диска в DL и делаем дальний вызов ядра
     ;    (CS станет 0x1000).  work_drive лежит в сегменте 0, поэтому читаем
     ;    его через временный DS = 0x0000.
     push ds
@@ -89,8 +99,8 @@ run:
     pop ds
     call 0x1000:0x0000
 
-    ; 9. Сюда вернемся после return (команда exit) из kernel_main:
-    ;    Восстанавливаем нулевые сегменты и стек загрузчика перед новым циклом
+    ; 10. Сюда вернемся после return (команда exit) из kernel_main:
+    ;     Восстанавливаем нулевые сегменты и стек загрузчика перед новым циклом
     cli
     xor ax, ax
     mov ds, ax
@@ -101,7 +111,7 @@ run:
     jmp run
 
 disk_error:
-    ; На случай ошибки на шаге 6 возвращаем DS и ES в 0x0000, чтобы найти msg_disk_err
+    ; На случай ошибки чтения возвращаем DS и ES в 0x0000, чтобы найти msg_disk_err
     cli
     xor ax, ax
     mov ds, ax
@@ -116,13 +126,54 @@ hang:
     jmp hang
 
 ; ---------------------------------------------------------------------------
+; detect_disk_mode: проверяет наличие INT 13h Extensions (LBA). Если их нет,
+; получает геометрию через INT 13h AH=08h и переключается на CHS.
+; Заполняет use_lba, spt (секторов на дорожку) и geom_heads (число голов).
+; ---------------------------------------------------------------------------
+detect_disk_mode:
+    mov byte [use_lba], 0
+
+    mov dl, [work_drive]
+    mov bx, 0x55AA
+    mov ah, 0x41
+    int 0x13
+    jc .use_chs
+    cmp bx, 0xAA55
+    jne .use_chs
+
+    mov byte [use_lba], 1
+    ret
+
+.use_chs:
+    mov dl, [work_drive]
+    mov ah, 0x08
+    int 0x13
+    jc disk_error
+
+    and cl, 0x3F            ; CL[5:0] = секторов на дорожку
+    xor ah, ah
+    mov al, cl
+    test ax, ax
+    jz disk_error
+    mov [spt], ax
+
+    xor ah, ah
+    mov al, dh              ; DH = максимальная голова (0-based)
+    inc ax
+    mov [geom_heads], ax
+    ret
+
+; ---------------------------------------------------------------------------
 ; load_sectors: читает [sectors_left] секторов начиная с LBA [cur_lba]
 ; в ES:0000, увеличивая ES на 0x20 (512 байт) после каждого сектора.
-; Использует BIOS INT 13h AH=42h (LBA). Для совместимости с BIOS без
-; расширений можно было бы fallback на CHS, но QEMU/современный BIOS ок.
+; Использует INT 13h AH=42h (LBA), а при отсутствии расширений — CHS.
 ; ---------------------------------------------------------------------------
 load_sectors:
 .loop:
+    cmp byte [use_lba], 0
+    je .chs
+
+    ; --- Чтение сектора через LBA (INT 13h AH=42h) ---
     mov word [dap_sectors], 1
     mov word [dap_offset], 0
     mov word [dap_segment], es
@@ -137,7 +188,36 @@ load_sectors:
     mov ah, 0x42
     int 0x13
     jc disk_error
+    jmp .next
 
+.chs:
+    ; --- Чтение сектора через CHS (INT 13h AH=02h) ---
+    ; LBA -> cylinder/head/sector, считая сектора с 1.
+    mov ax, [cur_lba]
+    xor dx, dx
+    div word [spt]          ; AX = LBA / SPT, DX = номер сектора (0-based)
+    inc dx
+    mov bx, dx              ; BL = номер сектора (1-based)
+    xor dx, dx
+    div word [geom_heads]        ; AX = цилиндр, DX = голова
+
+    mov cx, ax              ; CL = младший байт цилиндра, CH = старший
+    mov al, ch
+    and al, 0x03
+    mov ah, cl              ; AH = младший байт цилиндра
+    shl al, 6
+    or al, bl               ; AL = сектор | старшие биты цилиндра
+    mov ch, ah              ; CH = младший байт цилиндра
+    mov cl, al              ; CL = сектор | старшие биты цилиндра
+
+    mov dh, dl              ; DH = голова
+    mov dl, [work_drive]
+    xor bx, bx              ; ES:BX = буфер
+    mov ax, 0x0201
+    int 0x13
+    jc disk_error
+
+.next:
     inc word [cur_lba]
     mov ax, es
     add ax, 0x20            ; следующий сектор = +512 байт
@@ -151,6 +231,9 @@ load_sectors:
 
 ; --- БЛОК ДАННЫХ ---
 work_drive   db 0
+use_lba      db 0
+spt          dw 0
+geom_heads   dw 1
 cur_lba      dw 0
 sectors_left dw 0
 msg_hello    db 'Welcome to NotALinux!', 0x0D, 0x0A, 0

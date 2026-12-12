@@ -73,3 +73,91 @@ int strings_has_suffix(const char *str, const char *suffix) {
     if (suf_len > str_len) return 0;
     return strcmp(str + (str_len - suf_len), suffix) == 0;
 }
+
+void int_to_str(int num, char* buf) {
+    int i = 0;
+    int is_negative = 0;
+
+    if (num == 0) {
+        buf[0] = '0';
+        buf[1] = '\0';
+        return;
+    }
+
+    if (num < 0) {
+        is_negative = 1;
+        num = -num;
+    }
+
+    while (num > 0) {
+        buf[i++] = (num % 10) + '0';
+        num /= 10;
+    }
+
+    if (is_negative) {
+        buf[i++] = '-';
+    }
+
+    buf[i] = '\0';
+
+    int start = 0;
+    int end = i - 1;
+    while (start < end) {
+        char temp = buf[start];
+        buf[start] = buf[end];
+        buf[end] = temp;
+        start++;
+        end--;
+    }
+}
+
+int str_to_int(const char* str) {
+    int res = 0;
+    int sign = 1;
+    int i = 0;
+
+    while (str[i] == ' ') {
+        i++;
+    }
+
+    if (str[i] == '-') {
+        sign = -1;
+        i++;
+    } else if (str[i] == '+') {
+        i++;
+    }
+
+    while (str[i] >= '0' && str[i] <= '9') {
+        res = res * 10 + (str[i] - '0');
+        i++;
+    }
+
+    return res * sign;
+}
+
+char* strings_join(char* dest, const char* sep, const char* const* strings, unsigned long count) {
+    if (!dest) {
+        return 0;
+    }
+
+    dest[0] = '\0';
+
+    if (!strings || count == 0) {
+        return dest;
+    }
+
+    if (!sep) {
+        sep = "";
+    }
+
+    for (unsigned long i = 0; i < count; i++) {
+        if (strings[i]) {
+            strcat(dest, strings[i]);
+        }
+        if (i + 1 < count) {
+            strcat(dest, sep);
+        }
+    }
+
+    return dest;
+}

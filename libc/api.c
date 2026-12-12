@@ -127,4 +127,4 @@ int mount_drive(const char* drive) {
     return (int)f_mount(&root_fat, drive, 1);
 }
 
-
+void pass() { return; }

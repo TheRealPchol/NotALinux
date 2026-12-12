@@ -6,6 +6,7 @@ extern kernel_main
 extern nal_boot_drive
 extern __bss_start
 extern __bss_end
+extern keyboard_getch
 
 ; Точка входа ядра. Загрузчик передаёт управление на 0x1000:0x0000,
 ; поэтому эта функция должна находиться первой в сегменте кода.
@@ -25,5 +26,19 @@ kernel_entry:
     ; Запоминаем загрузочный диск для слоя diskio (FatFs).
     mov [nal_boot_drive], dl
 
+    ; Дублируем номер загрузочного диска в физическую память 0x0500,
+    ; чтобы пользовательские программы (со своей копией diskio) тоже
+    ; могли его прочитать и смонтировать файловую систему.
+    push ds
+    push es
+    push ax
+    xor ax, ax
+    mov es, ax
+    mov es:[0x0500], dl
+    pop ax
+    pop es
+    pop ds
+
     call kernel_main
+    call keyboard_getch
     retf

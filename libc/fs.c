@@ -30,7 +30,6 @@ int list_directory(const char* path, char (*list)[MAX_LINE_LEN]) {
         }
         if (fno.fname[0] == '\0') break;
 
-        // 1. Выделение расширения (по последней точке)
         char ext[32];
         ext[0] = '\0';
         const char* dot = strrchr(fno.fname, '.');
@@ -38,7 +37,6 @@ int list_directory(const char* path, char (*list)[MAX_LINE_LEN]) {
             strcat(ext, dot + 1);
         }
 
-        // 2. Формирование тега <DIR> или <РАСШИРЕНИЕ>
         char tag[36];
         tag[0] = '\0';
         if (fno.fattrib & AM_DIR) {
@@ -51,7 +49,6 @@ int list_directory(const char* path, char (*list)[MAX_LINE_LEN]) {
             strcat(tag, "<FILE>");
         }
 
-        // 3. Преобразование размера в строку прямо внутри функции
         char size_str[20];
         unsigned long val = (fno.fattrib & AM_DIR) ? 0 : (unsigned long)fno.fsize;
         if (val == 0) {
@@ -70,7 +67,6 @@ int list_directory(const char* path, char (*list)[MAX_LINE_LEN]) {
             size_str[j] = '\0';
         }
 
-        // 4. Сборка строки через strcat()
         list[count][0] = '\0';
 
         strcat(list[count], fno.fname);
@@ -107,4 +103,52 @@ int mkdir(char *dir) {
 
 
 
+bool file_exists(const char *path) {
+    FILINFO fno;
+    FRESULT res = f_stat(path, &fno);
 
+    if (res == FR_OK) {
+        return (fno.fattrib & AM_DIR) == 0;
+    }
+    return false;
+}
+
+
+int create_file(char *path) {
+    FIL fil;
+    FRESULT fr = f_open(&fil, path, FA_WRITE | FA_CREATE_NEW);
+    if (fr == FR_OK) {
+        f_close(&fil);
+        return 0;
+    }
+    if (fr == FR_EXIST) {
+        return 0;
+    }
+    return (int)fr;
+}
+
+int read_file(const char *path, char *buf, unsigned int bufsize, unsigned int *out_len) {
+    FIL fil;
+    UINT br = 0;
+    if (buf == NULL || bufsize == 0) return 1;
+    FRESULT fr = f_open(&fil, path, FA_READ);
+    if (fr != FR_OK) return (int)fr;
+    fr = f_read(&fil, buf, bufsize - 1, &br);
+    f_close(&fil);
+    if (fr != FR_OK) return (int)fr;
+    buf[br] = '\0';
+    if (out_len) *out_len = (unsigned int)br;
+    return 0;
+}
+
+int write_file(const char *path, const char *buf, unsigned int len) {
+    FIL fil;
+    UINT bw = 0;
+    FRESULT fr = f_open(&fil, path, FA_WRITE | FA_CREATE_ALWAYS);
+    if (fr != FR_OK) return (int)fr;
+    fr = f_write(&fil, buf, len, &bw);
+    f_close(&fil);
+    if (fr != FR_OK) return (int)fr;
+    if (bw != len) return 1;
+    return 0;
+}

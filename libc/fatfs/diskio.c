@@ -33,6 +33,24 @@ static BYTE g_initialized;	/* Geometry already queried */
 
 static unsigned char dap[16];
 
+/* Boot drive is published by the kernel at physical address 0x0500 so that
+   user programs, which carry their own copy of this layer, can read it. */
+static unsigned char read_boot_drive(void)
+{
+	unsigned int tmp;
+	asm volatile (
+		"pushw %%es\n\t"
+		"xorw %%ax, %%ax\n\t"
+		"movw %%ax, %%es\n\t"
+		"movb %%es:0x0500, %%al\n\t"
+		"popw %%es"
+		: "=a" (tmp)
+		:
+		: "memory"
+	);
+	return (unsigned char)tmp;
+}
+
 static unsigned int bios_reset(BYTE drive)
 {
 	unsigned int status;
@@ -274,6 +292,8 @@ DSTATUS disk_initialize (
 	if (pdrv != DEV_RAM) {
 		return STA_NOINIT;
 	}
+
+	nal_boot_drive = read_boot_drive();
 
 	g_initialized = 0;
 (void)bios_reset(nal_boot_drive);
