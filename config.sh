@@ -3,6 +3,7 @@ KERNEL_DIR="src/kernel"
 NASM_INC="src"
 API_DIR="libc"
 BUILD_DIR="build"
+NIM_CACHE="$BUILD_DIR/source/nim"
 OUT_IMG="$BUILD_DIR/nal.img"
 
 CC="ia16-elf-gcc"

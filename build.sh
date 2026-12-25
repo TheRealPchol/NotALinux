@@ -3,15 +3,30 @@ set -e
 
 source config.sh
 
-compile_nim_and_copy() {
+# Генерация биндингов всех API-функций из libc/api.h через futhark.
+# Благодаря этому в Nim не нужно вручную объявлять каждую функцию API.
+generate_nim_bindings() {
+    local opir="$HOME/.nimble/bin/opir"
+    if ! command -v opir >/dev/null 2>&1 && [ ! -x "$opir" ]; then
+        echo "Предупреждение: opir не найден, используется готовый libc/nim/api_bindings.nim"
+        return 0
+    fi
+    export PATH="$HOME/.nimble/bin:$PATH"
+    nim c --cpu:amd64 --os:linux --mm:refc -d:futharkRebuild -d:opirRebuild libc/nim/api.nim
+    # Futhark добавляет неиспользуемый импорт std/os, несовместимый с --cpu:msp430
+    sed -i '/^from std \/ os import parentDir$/d' libc/nim/api_bindings.nim
+}
+
+# Компилирует Nim-программу в C (build/source/nim/<name>.c), затем собирает
+# и копирует её в образ диска через compile_and_copy.
+nim_compile_and_build() {
     local src="$1"
     local name=$(basename "${src%.nim}")
-    local c_file="$BUILD_DIR/app/${name}.c"
-    
-    nim c --backend:c --cpu:i386 --os:none --gc:none \
-        --passC:"-m16" --passL:"-m16" \
-        -o:"$c_file" "$src"
-    
+    local c_file="$NIM_CACHE/${name}.c"
+
+    mkdir -p "$NIM_CACHE"
+    nim c -o:"$NIM_CACHE" "$src"
+    cp "$NIM_CACHE/@m${name}.nim.c" "$c_file"
     compile_and_copy "$c_file" "$2"
 }
 
@@ -20,8 +35,12 @@ compile_and_copy() {
     local name=$(basename "${src%.c}")
     local elf="$BUILD_DIR/app/${name}.elf"
     local bin="$BUILD_DIR/${name^^}.BIN"
+    local nim_warn=""
+    if [[ "$src" == "$NIM_CACHE/"* ]]; then
+        nim_warn="-w"
+    fi
 
-    $CC $CFLAGS -nostartfiles -Wl,--gc-sections -Wl,--no-warn-rwx-segments -T app_linker.ld -e _start \
+    $CC $CFLAGS $nim_warn -I"$NIM_CACHE" -nostartfiles -Wl,--gc-sections -Wl,--no-warn-rwx-segments -T app_linker.ld -e _start \
         "$BUILD_DIR/app/start.o" \
         "$src" \
         "${API_OBJS[@]}" \
@@ -46,7 +65,10 @@ compile_and_copy() {
 
 # Очищаем старые объектные файлы, чтобы не тянуть мусор
 rm -rf "$BUILD_DIR/obj" "$BUILD_DIR/app"
-mkdir -p "$BUILD_DIR/obj" "$BUILD_DIR/app"
+mkdir -p "$BUILD_DIR/obj" "$BUILD_DIR/app" "$NIM_CACHE"
+
+# 0. Обновляем автогенерируемые биндинги Nim из libc/api.h
+generate_nim_bindings
 
 # 1. Собираем загрузчик (ищет %include относительно папки src/)
 nasm -f bin -I "$NASM_INC/" -DCODE_SECTORS="$CODE_SECTORS" -DDATA_SECTORS="$DATA_SECTORS" "$BOOT_ASM" -o "$BUILD_DIR/bootloader.bin"
@@ -176,4 +198,5 @@ compile_and_copy "programs/hello.c"
 compile_and_copy "programs/shell.c" "bin/"
 compile_and_copy "programs/rand.c" "bin/"
 compile_and_copy "programs/editor.c" "bin/"
+nim_compile_and_build "programs/test.nim"
 
