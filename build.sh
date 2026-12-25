@@ -3,6 +3,18 @@ set -e
 
 source config.sh
 
+compile_nim_and_copy() {
+    local src="$1"
+    local name=$(basename "${src%.nim}")
+    local c_file="$BUILD_DIR/app/${name}.c"
+    
+    nim c --backend:c --cpu:i386 --os:none --gc:none \
+        --passC:"-m16" --passL:"-m16" \
+        -o:"$c_file" "$src"
+    
+    compile_and_copy "$c_file" "$2"
+}
+
 compile_and_copy() {
     local src="$1"
     local name=$(basename "${src%.c}")
