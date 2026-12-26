@@ -19,7 +19,7 @@ generate_nim_bindings() {
 
 # Компилирует Nim-программу в C (build/source/nim/<name>.c), затем собирает
 # и копирует её в образ диска через compile_and_copy.
-nim_compile_and_build() {
+nim_compile_and_copy() {
     local src="$1"
     local name=$(basename "${src%.nim}")
     local c_file="$NIM_CACHE/${name}.c"
@@ -198,5 +198,5 @@ compile_and_copy "programs/hello.c"
 compile_and_copy "programs/shell.c" "bin/"
 compile_and_copy "programs/rand.c" "bin/"
 compile_and_copy "programs/editor.c" "bin/"
-nim_compile_and_build "programs/test.nim"
+nim_compile_and_copy "programs/test.nim" "bin/"
 
