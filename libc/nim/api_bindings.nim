@@ -1407,6 +1407,12 @@ when not declared(clear_screen):
 else:
   static :
     hint("Declaration of " & "clear_screen" & " already exists, not redeclaring")
+when not declared(kernel_panic):
+  proc kernel_panic*(code: cstring; cause: cstring): void {.cdecl,
+      importc: "kernel_panic".}
+else:
+  static :
+    hint("Declaration of " & "kernel_panic" & " already exists, not redeclaring")
 when not declared(input):
   proc input*(buffer: cstring; max_len: cuint): void {.cdecl, importc: "input".}
 else:

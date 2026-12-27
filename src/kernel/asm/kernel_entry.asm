@@ -3,6 +3,7 @@
 section .text
 global kernel_entry
 extern kernel_main
+extern init_exceptions
 extern nal_boot_drive
 extern __bss_start
 extern __bss_end
@@ -39,6 +40,7 @@ kernel_entry:
     pop es
     pop ds
 
+    call init_exceptions
     call kernel_main
     call keyboard_getch
     retf

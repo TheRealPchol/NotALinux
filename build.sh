@@ -3,9 +3,25 @@ set -e
 
 source config.sh
 
-# Генерация биндингов всех API-функций из libc/api.h через futhark.
-# Благодаря этому в Nim не нужно вручную объявлять каждую функцию API.
+has_flag() {
+  local flag1="$1"
+  local flag2="$2"
+  shift 2
+
+  for arg in "$@"; do
+    if [[ "$arg" == "$flag1" || ( -n "$flag2" && "$arg" == "$flag2" ) ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+
 generate_nim_bindings() {
+    if has_flag "--no-nim" "-n" "$@"; then
+        return 0
+    fi
+
     local opir="$HOME/.nimble/bin/opir"
     if ! command -v opir >/dev/null 2>&1 && [ ! -x "$opir" ]; then
         echo "Предупреждение: opir не найден, используется готовый libc/nim/api_bindings.nim"
@@ -20,6 +36,10 @@ generate_nim_bindings() {
 # Компилирует Nim-программу в C (build/source/nim/<name>.c), затем собирает
 # и копирует её в образ диска через compile_and_copy.
 nim_compile_and_copy() {
+    if has_flag "--no-nim" "-n" "$@"; then
+        return 0
+    fi
+
     local src="$1"
     local name=$(basename "${src%.nim}")
     local c_file="$NIM_CACHE/${name}.c"
@@ -50,6 +70,7 @@ compile_and_copy() {
         "$BUILD_DIR/obj/keyboard.o" \
         "$BUILD_DIR/obj/time.o" \
         "$BUILD_DIR/obj/runner_asm.o" \
+        "$BUILD_DIR/obj/exceptions.o" \
         -lc -lgcc -o "$elf"
 
     ia16-elf-objcopy -O binary "$elf" "$bin"
@@ -68,7 +89,7 @@ rm -rf "$BUILD_DIR/obj" "$BUILD_DIR/app"
 mkdir -p "$BUILD_DIR/obj" "$BUILD_DIR/app" "$NIM_CACHE"
 
 # 0. Обновляем автогенерируемые биндинги Nim из libc/api.h
-generate_nim_bindings
+generate_nim_bindings "$@"
 
 # 1. Собираем загрузчик (ищет %include относительно папки src/)
 nasm -f bin -I "$NASM_INC/" -DCODE_SECTORS="$CODE_SECTORS" -DDATA_SECTORS="$DATA_SECTORS" "$BOOT_ASM" -o "$BUILD_DIR/bootloader.bin"
@@ -81,6 +102,7 @@ nasm -f elf -I "$NASM_INC/" src/kernel/asm/apm.asm -o "$BUILD_DIR/obj/apm.o"
 nasm -f elf -I "$NASM_INC/" src/kernel/asm/keyboard.asm -o "$BUILD_DIR/obj/keyboard.o"
 nasm -f elf -I "$NASM_INC/" src/kernel/asm/time.asm -o "$BUILD_DIR/obj/time.o"
 nasm -f elf -I "$NASM_INC/" src/kernel/asm/runner.asm -o "$BUILD_DIR/obj/runner_asm.o"
+nasm -f elf -I "$NASM_INC/" src/kernel/asm/exceptions.asm -o "$BUILD_DIR/obj/exceptions.o"
 
 # 2b. Стартовый stub пользовательских программ (вызывает main и делает retf)
 nasm -f elf programs/start.asm -o "$BUILD_DIR/app/start.o"
@@ -198,5 +220,6 @@ compile_and_copy "programs/hello.c"
 compile_and_copy "programs/shell.c" "bin/"
 compile_and_copy "programs/rand.c" "bin/"
 compile_and_copy "programs/editor.c" "bin/"
-nim_compile_and_copy "programs/test.nim" "bin/"
-
+nim_compile_and_copy "programs/hi_nim.nim" "bin/" "$@"
+compile_and_copy "programs/panic.c" "bin/"
+compile_and_copy "programs/crash.c" "bin/"

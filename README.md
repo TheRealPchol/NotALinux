@@ -1,4 +1,4 @@
-# NotALinux 26.12.3-stable 
+# NotALinux 26.12.4
 
 NotALinux - это 16-битное, real-mode open-source ядро ОС.
 

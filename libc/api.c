@@ -9,6 +9,7 @@ const char os_version[] = NAL_VERSION;
 extern void print_print(void);
 extern void print_clear(void);
 extern unsigned int keyboard_getch(void);
+extern unsigned int keyboard_key_ready(void);
 
 FATFS root_fat;
 
@@ -128,3 +129,26 @@ int mount_drive(const char* drive) {
 }
 
 void pass() { return; }
+
+void kernel_panic(const char* code, const char* cause) {
+    print_clear();
+    print("An error was ocured\r\n");
+    print("stop code: ");
+    print(code);
+    NEXTL;
+    if (cause != NULL) {
+        print("cause: ");
+        print(cause);
+        NEXTL;
+    }
+
+    print("Press any key for reboot\r\n");
+    /* Сбрасываем клавиши, оставшиеся в BIOS-буфере от введённой команды,
+       иначе паника мгновенно перезагрузится до того, как её увидят. */
+    while (keyboard_key_ready()) {
+        getch();
+    }
+    getch();
+    reboot();
+    
+}

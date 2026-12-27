@@ -31,13 +31,13 @@
 ```nim
 import api_bindings
 
-proc main() {.exprotc.} = 
+proc main() {.exportc.} = 
     print("Hello, world!\r\n")
 ```
 
 Вот что сдесь происходит:    
 * `import api_bindings` - подключаем основную библиотеку
-* `proc main() {.exprotc.}` - Точка входа
+* `proc main() {.exportc.}` - Точка входа
 * `print("Hello, world!\r\n")` - выводим hello world
 
 2. Добавление программы в ос

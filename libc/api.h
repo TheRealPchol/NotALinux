@@ -21,7 +21,7 @@ extern FATFS root_fat;
 
 void print(const char*);
 void clear_screen(void);
-//void kernel_panic(const char*);
+void kernel_panic(const char* code, const char* cause);
 void input(char* buffer, unsigned int max_len);
 void shutdown(void);
 void reboot(void);
