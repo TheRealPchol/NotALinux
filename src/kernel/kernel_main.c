@@ -18,10 +18,9 @@ void kernel_main() {
             print("\r\n");
         }
         print("Kernel init failed.\r\n");
-        print("Press ctrl+alt+del for restart\r\n");
-        while (1) {
-            asm volatile ("hlt");
-        }
+        print("Press any ket for restart\r\n");
+        getch();
+        reboot();
     }
 
     print("[OK] Drive was mounted\r\n");

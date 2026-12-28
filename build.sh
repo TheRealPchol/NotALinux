@@ -103,6 +103,7 @@ nasm -f elf -I "$NASM_INC/" src/kernel/asm/keyboard.asm -o "$BUILD_DIR/obj/keybo
 nasm -f elf -I "$NASM_INC/" src/kernel/asm/time.asm -o "$BUILD_DIR/obj/time.o"
 nasm -f elf -I "$NASM_INC/" src/kernel/asm/runner.asm -o "$BUILD_DIR/obj/runner_asm.o"
 nasm -f elf -I "$NASM_INC/" src/kernel/asm/exceptions.asm -o "$BUILD_DIR/obj/exceptions.o"
+nasm -f elf -I "$NASM_INC/" src/kernel/asm/isr.asm -o "$BUILD_DIR/obj/isr.o"
 
 # 2b. Стартовый stub пользовательских программ (вызывает main и делает retf)
 nasm -f elf programs/start.asm -o "$BUILD_DIR/app/start.o"
