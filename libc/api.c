@@ -130,6 +130,46 @@ int mount_drive(const char* drive) {
 
 void pass() { return; }
 
+char **getArgs(int *argc) {
+    static char buf[256];
+    static char *argv[33];
+    unsigned int i;
+    unsigned int count;
+    unsigned int len;
+    unsigned char __far *mb = (unsigned char __far *)(((unsigned long)0x0000 << 16) | 0x0510);
+
+    count = (unsigned int)mb[0] | ((unsigned int)mb[1] << 8);
+    len = (unsigned int)mb[2] | ((unsigned int)mb[3] << 8);
+    if (count > 32 || len > 252) {
+        if (argc) *argc = 0;
+        argv[0] = NULL;
+        return argv;
+    }
+
+    for (i = 0; i < len && i < sizeof(buf) - 1; i++) {
+        buf[i] = (char)mb[4 + i];
+    }
+    buf[i] = '\0';
+
+    {
+        unsigned int p = 0;
+        unsigned int n = 0;
+        while (n < count && p < len) {
+            argv[n++] = &buf[p];
+            while (p < len && buf[p] != '\0') {
+                p++;
+            }
+            if (p < len) {
+                p++;
+            }
+        }
+        argv[n] = NULL;
+        if (argc) *argc = (int)n;
+    }
+
+    return argv;
+}
+
 void kernel_panic(const char* code, const char* cause) {
     print_clear();
     print("An error was ocured\r\n");
@@ -149,6 +189,23 @@ void kernel_panic(const char* code, const char* cause) {
         getch();
     }
     getch();
-    reboot();
-    
+    reboot();    
+}
+
+void read_strings_from_ds_si(void) {
+    uint16_t seg, off;
+
+    __asm__ __volatile__ (
+        "mov %%ds, %0\n\t"
+        "mov %%si, %1"
+        : "=r"(seg), "=r"(off)
+    );
+
+    uint16_t __far *offsets = (uint16_t __far *)(((uint32_t)seg << 16) | off);
+
+    for (int i = 0; offsets[i] != 0; i++) {
+        char __far *str = (char __far *)(((uint32_t)seg << 16) | offsets[i]);
+        char first_char = str[0];
+        (void)first_char;
+    }
 }

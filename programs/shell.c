@@ -16,12 +16,12 @@ static int try_run_program(const char *cmd) {
     return -1;
 }
 
-__attribute__((section(".text.startup"))) int main(void) {
-    char buff[80];
+ENTRY(void) {
+    char buff[78];
 
     if (mount_drive("") != 0) {
         print("[shell] mount failed\r\n");
-        return 1;
+        return ;
     }
 
     while (1) {
@@ -29,20 +29,52 @@ __attribute__((section(".text.startup"))) int main(void) {
         input(buff, sizeof(buff));
 
         char *cmd = strings_trim_space(buff);
+        
         if (cmd[0] == '\0') {
             continue;
         }
 
-        if (strcmp(cmd, "kernel-shell") == 0 || strcmp(cmd, "root") == 0) {
-            return 0;
+        char line_copy[78];
+        strcpy(line_copy, cmd);
+
+        int argc = 0;
+        char **args = strings_split(cmd, ' ', &argc);
+
+        {
+            unsigned char __far *mb = (unsigned char __far *)(((unsigned long)0x0000 << 16) | 0x0510);
+            int i;
+            unsigned int off = 4;
+            mb[0] = (unsigned char)(argc & 0xFF);
+            mb[1] = (unsigned char)((argc >> 8) & 0xFF);
+            mb[2] = 0;
+            mb[3] = 0;
+            for (i = 0; i < argc && off < 250; i++) {
+                const char *s = args[i] ? args[i] : "";
+                while (*s && off < 255) {
+                    mb[off++] = (unsigned char)*s++;
+                }
+                if (off < 255) {
+                    mb[off++] = '\0';
+                }
+            }
+            mb[2] = (unsigned char)((off - 4) & 0xFF);
+            mb[3] = (unsigned char)(((off - 4) >> 8) & 0xFF);
+        } 
+
+        if (argc == 0 || args[0] == NULL) {
+            continue;
         }
 
-        int code = try_run_program(cmd);
+        if (strcmp(args[0], "kernel-shell") == 0 || strcmp(args[0], "root") == 0) {
+            return;
+        }
+
+        int code = try_run_program(args[0]);
         if (code == -1) {
-            int er = execute_line(cmd);
+            int er = execute_line(line_copy);
             if (er == -1) {
                 print("Unknown command: ");
-                print(cmd);
+                print(args[0]);
                 print("\r\n");
             } else if (er > 0) {
                 print("Error. Code: ");

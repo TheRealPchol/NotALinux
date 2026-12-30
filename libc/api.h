@@ -34,4 +34,6 @@ void sleep(float seconds);
 int mount_drive(const char* drive);
 void pass();
 
+char **getArgs(int *argc);
+
 #endif
